@@ -1,4 +1,7 @@
-import { getUser, isoWeekId, todayId } from '@/lib/store';
+'use client';
+
+import { useStore } from '@/lib/useStore';
+import { isoWeekId, todayId } from '@/lib/clientStore';
 import ModeIndicator from '@/components/ModeIndicator';
 import ProductivityColumn from '@/components/ProductivityColumn';
 import DailyCashValidator from '@/components/DailyCashValidator';
@@ -7,13 +10,19 @@ import DebtAttackProgress from '@/components/DebtAttackProgress';
 import TreasuryRouterPanel from '@/components/TreasuryRouterPanel';
 import WeeklyBufferCard from '@/components/WeeklyBufferCard';
 import GraduationCard from '@/components/GraduationCard';
-import { ensureTodayLog } from '@/lib/actions';
+import type { PassivoMeta } from '@/lib/types';
 
-export const dynamic = 'force-dynamic';
+export default function Dashboard() {
+  const user = useStore();
 
-export default async function Dashboard() {
-  await ensureTodayLog();
-  const user = getUser();
+  if (!user) {
+    return (
+      <div className="shell">
+        <div className="muted tiny">Carregando estado local…</div>
+      </div>
+    );
+  }
+
   const today = todayId();
   const log = user.daily_logs[today];
   const cfg = user.config.global;
@@ -47,7 +56,7 @@ export default async function Dashboard() {
 
       <div className="grid-2">
         <div>
-          <DailyCashValidator log={log} cfg={cfg} />
+          {log && <DailyCashValidator log={log} cfg={cfg} />}
           <DebtAttackProgress passivos={passivos} cfg={cfg} monthlyRoutedAvg={monthly} />
           <Weaning99Tracker entradas={entradas} cfg={cfg} />
           <NepalLockedCard
@@ -57,7 +66,7 @@ export default async function Dashboard() {
         </div>
 
         <div>
-          <ProductivityColumn log={log} />
+          {log && <ProductivityColumn log={log} />}
           <TreasuryRouterPanel
             entradas={entradas}
             installments={installments}
@@ -70,33 +79,25 @@ export default async function Dashboard() {
       </div>
 
       <footer style={{ marginTop: 20 }} className="tiny muted">
-        Stack: Next.js (App Router) + React + TypeScript · Firestore mockado em <code>data/store.json</code>.
-        Para produção: trocar <code>src/lib/store.ts</code> pelo Firebase Admin SDK e replicar as regras nas Firestore Security Rules.
+        100% offline · estado em <code>localStorage</code> (chave <code>sub-rotina:v1</code>) · empacotável como APK via Capacitor.
       </footer>
     </div>
   );
 }
 
-function NepalLockedCard({
-  visible,
-  goal,
-}: {
-  visible: boolean;
-  goal: ReturnType<typeof Object.values>[number] | undefined;
-}) {
+function NepalLockedCard({ visible, goal }: { visible: boolean; goal: PassivoMeta | undefined }) {
   if (!goal) return null;
-  const g = goal as { label: string; currentBalance: number; targetAmount: number };
   return (
     <div className={`panel ${visible ? 'lock' : ''}`}>
-      <h2>META · {g.label.toUpperCase()}</h2>
+      <h2>META · {goal.label.toUpperCase()}</h2>
       <h3>
-        R$ {g.currentBalance.toFixed(2)} / R$ {g.targetAmount.toFixed(2)}{' '}
+        R$ {goal.currentBalance.toFixed(2)} / R$ {goal.targetAmount.toFixed(2)}{' '}
         {visible && <span className="lock-badge">🔒 desbloqueia ao concluir a RJP</span>}
       </h3>
       <div className="bar">
         <span
           style={{
-            width: `${Math.min(100, (g.currentBalance / Math.max(g.targetAmount, 1)) * 100)}%`,
+            width: `${Math.min(100, (goal.currentBalance / Math.max(goal.targetAmount, 1)) * 100)}%`,
             background: 'var(--accent)',
           }}
         />

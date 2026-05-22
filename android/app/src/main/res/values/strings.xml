@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Sub-rotina</string>
+    <string name="title_activity_main">Sub-rotina</string>
+    <string name="package_name">com.olucasgabrielb.subrotina</string>
+    <string name="custom_url_scheme">com.olucasgabrielb.subrotina</string>
+</resources>

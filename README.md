@@ -2,81 +2,98 @@
 
 > Máquina de estados que governa a transição de um regime de sobrevivência
 > (`isRecoveryMode = true`) para um regime de capitalização (`isRecoveryMode = false`).
-> Stack: Next.js (App Router) + React + TypeScript. Persistência: Firestore mockado em
-> JSON local (`data/store.json`) — pronto para ser trocado pelo Firebase Admin SDK
-> sem mudar a interface das Server Actions.
+>
+> **App 100% offline**, estado em `localStorage` (chave `sub-rotina:v1`), empacotável
+> como APK Android via Capacitor.
 
-## Como rodar
+Stack: Next.js (App Router, exportado estático) + React + TypeScript + Capacitor 6.
+
+## 1. Rodar localmente no PC (dev)
 
 ```bash
 npm install
-npm run dev   # http://localhost:3000
+npm run dev    # http://localhost:3000
 ```
 
-Na primeira execução o arquivo `data/store.json` é semeado com:
-- `config/global`: `isRecoveryMode: true`, teto R$ 30, protocolos `99pay_weaning` e `nubank_attack`.
-- Passivo crítico Nubank em R$ 7.762,80 com 2 parcelas de R$ 1.150,00.
-- Meta acorrentada "Viagem ao Nepal" (R$ 18.000,00, bloqueada até a formatura da RJP).
-- Daily log do dia corrente com 3 tarefas semente (UFRA, C20A, Resumify).
+## 2. Gerar o APK Android (o que você pediu)
 
-Para resetar o estado: `rm data/store.json` e recarregue a página.
+**Pré-requisitos no seu PC:**
+- Node 20+ ✅ (já tem)
+- JDK 21
+- [Android Studio](https://developer.android.com/studio) — instala o SDK, build-tools e platform-tools automaticamente na primeira abertura. Ou então só `cmdline-tools` + `platform-tools` + `platforms;android-34` + `build-tools;34.0.0` via `sdkmanager`.
+
+**Variáveis de ambiente:**
+```bash
+export ANDROID_HOME=$HOME/Android/Sdk      # ajuste pro caminho real
+export PATH=$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH
+```
+
+**Build do APK debug (3 comandos):**
+```bash
+npm install
+npm run apk        # = build estático + cap sync + gradle assembleDebug
+```
+
+O APK sai em `android/app/build/outputs/apk/debug/app-debug.apk`.
+
+**Instalando no celular:**
+- USB com depuração ativada: `adb install android/app/build/outputs/apk/debug/app-debug.apk`
+- Ou copia o `.apk` pro celular (Google Drive / cabo) e abre direto.
+
+**APK de release (assinado):**
+1. Abre o projeto no Android Studio: `npm run cap:open`
+2. Build → Generate Signed Bundle / APK → gera keystore se ainda não tem.
+
+## 3. Alternativa rápida: rodar no celular via Wi-Fi (sem APK)
+
+Enquanto não compila:
+```bash
+npm run dev -- -H 0.0.0.0
+# pega o IP do PC: 192.168.x.x:3000
+```
+No celular, abre `http://SEU_IP:3000/` no Chrome → menu → "Adicionar à tela inicial".
+Vira ícone PWA, abre em fullscreen, mas só funciona com PC ligado na mesma Wi-Fi.
 
 ## Arquitetura
 
-Espelha o documento `sistemasubrotinaarquitetura.md` na íntegra.
+Espelha o documento `sistemasubrotinaarquitetura.md`. Tudo offline em `localStorage`:
 
-### Coleções (Firestore-like)
-- `users/{uid}/config/global` — verdade global. `isRecoveryMode`, `dailySpendCeiling`, `activeProtocols`, `modeChangeHistory`.
-- `users/{uid}/daily_logs/{YYYY-MM-DD}` — ID é a data. Snapshot do regime no campo `isRecoveryMode`.
-- `users/{uid}/passivos_e_metas/{id}` — dualidade `DEBT | GOAL`, com `visibleInMode` para a meta acorrentada.
-- `users/{uid}/roteador_tesouraria/{id}` — entradas externas com decreto `NUBANK_100`.
-- `users/{uid}/weekly_buffers/{YYYY-Www}` — agregado materializado por semana (colateral da regra de desconto).
-
-### Server Actions (`src/lib/actions.ts`)
-- `closeDailyLog(date, { survivalExpense, dailyGain, justification? })`
-  - Lê o teto vigente do `config/global` (não hardcoded).
-  - Determina farol: GREEN / YELLOW (≥80% do teto) / RED (`> teto`).
-  - RED exige justificativa ≥ 10 caracteres.
-  - Aplica penalidade no buffer semanal: `overflow × 2` em recovery, `overflow × 1` em asset mode.
-  - Transação atômica: log + buffer movem juntos ou não se movem.
-- `registerExternalIncome({ source, amount, receivedAt, linkedPaymentId, passedThrough99Pay? })`
-  - Em recovery, exige recibo Nubank pago **no mesmo dia** do recebimento (decreto NUBANK_100).
-  - Sem recibo válido → `ROUTING_VIOLATION` + mensagem acusatória.
-- `evaluateRecoveryGraduation()` — juiz derivável. Retorna `eligible` apenas se:
-  1. passivo primário zerado;
-  2. `99pay_weaning` fora de `activeProtocols`;
-  3. 4 semanas consecutivas de `netBuffer > 0`.
-- `declareGraduation()` — só permite virar a chave se a função acima retornar `eligible: true`.
-
-### Componentes
 ```
-<DashboardShell>
-├── <ModeIndicator />            // banner do regime
-├── ProductivityColumn (Thread 1)
-│   ├── <UFRAAcademicModule />
-│   ├── <C20AKanbanBoard />
-│   └── <ResumifyClientFunnel />
-└── FinanceColumn (Thread 2)
-    ├── <DailyCashValidator />   // farol + fechamento do dia
-    ├── <Weaning99Tracker />     // curva de descida 99Pay
-    ├── <DebtAttackProgress />   // metamorfoseia em <AssetGrowthTracker /> em asset mode
-    ├── <TreasuryRouterPanel />  // entradas + decreto
-    ├── <WeeklyBufferCard />
-    └── <GraduationCard />
+sub-rotina:v1 → {
+  config: { global: { isRecoveryMode, dailySpendCeiling, activeProtocols, ... } },
+  daily_logs: { "YYYY-MM-DD": { tasks, status, dailyGain, survivalExpense, ... } },
+  passivos_e_metas: { nubank, nepal, ... },
+  roteador_tesouraria: { id → entrada },
+  weekly_buffers: { "YYYY-Www": { accumulatedFreeCash, penaltiesApplied, ... } }
+}
 ```
 
-## Migrando para Firebase real
+**Regras de negócio** (`src/lib/clientStore.ts`):
+- `closeDailyLog` — farol G/Y/R, RED exige justificativa ≥10 chars, penalidade `overflow × 2` em recovery (`× 1` em asset).
+- `registerExternalIncome` — bloqueia entrada sem recibo Nubank pago no mesmo dia (decreto NUBANK_100).
+- `evaluateRecoveryGraduation` — `eligible: true` apenas com passivo zerado + 99Pay desmamada + 4 semanas de buffer positivo.
+- `declareGraduation` — só vira `isRecoveryMode` se a função acima aprovar.
 
-O único arquivo que precisa mudar é `src/lib/store.ts`. Substituir as funções
-`runTransaction`/`getUser`/`read` por chamadas equivalentes ao Firebase Admin SDK
-(`adminDb.runTransaction`, `adminDb.doc(...).get()`, etc.). A interface das
-Server Actions foi desenhada para fazer essa troca sem mudanças nos componentes.
+**Componentes** (`src/components/`): `ModeIndicator`, `DailyCashValidator`, `ProductivityColumn` (UFRA + C20A + Resumify), `DebtAttackProgress`, `Weaning99Tracker`, `TreasuryRouterPanel`, `WeeklyBufferCard`, `GraduationCard`.
 
-Depois espelhar as regras nas Firestore Security Rules como segunda muralha.
+## Scripts úteis
+
+```bash
+npm run dev      # dev server (web)
+npm run build    # gera out/ estático
+npm run icons    # regera os PNGs do app
+npm run cap:sync # build + copia pro projeto Android
+npm run cap:open # abre o Android Studio
+npm run apk      # build completo do APK debug
+```
+
+## Resetar dados no celular
+
+Pelo próprio app: card "FORMATURA · RJP" → botão "Resetar dados".
+Ou: limpa o storage do app nas configurações do Android.
 
 ## Decisões em aberto
 
-Permanecem do documento (§4):
-1. Autoridade sobre `isRecoveryMode` — declaração manual ou derivação automática? (Atual: `declareGraduation()` exige `eligible: true`, e ainda assim é manual.)
+1. Autoridade sobre `isRecoveryMode` — atualmente manual após `evaluateRecoveryGraduation()` aprovar.
 2. Resumify como `EntradaTesouraria` ou renda discricionária?
 3. Multiplicador de penalidade — atualmente 2× em recovery, 1× em asset mode.

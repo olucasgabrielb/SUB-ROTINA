@@ -5,10 +5,17 @@
   "scripts": {
     "dev": "next dev -p 3000",
     "build": "next build",
-    "start": "next start -p 3000",
+    "icons": "node scripts/gen-icons.mjs",
+    "cap:sync": "npm run build && npx cap sync android",
+    "cap:open": "npx cap open android",
+    "cap:run": "npx cap run android",
+    "apk": "npm run cap:sync && cd android && ./gradlew assembleDebug && echo APK: app/build/outputs/apk/debug/app-debug.apk",
     "lint": "next lint"
   },
   "dependencies": {
+    "@capacitor/android": "^6.2.1",
+    "@capacitor/cli": "^6.2.1",
+    "@capacitor/core": "^6.2.1",
     "next": "14.2.5",
     "react": "18.3.1",
     "react-dom": "18.3.1"

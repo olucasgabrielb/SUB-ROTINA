@@ -1,13 +1,13 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useState } from 'react';
 import {
   addTask,
   checkInWork,
   checkOutWork,
   setStudyHours,
   toggleTask,
-} from '@/lib/actions';
+} from '@/lib/clientStore';
 import type { DailyLog, TaskItem } from '@/lib/types';
 
 export default function ProductivityColumn({ log }: { log: DailyLog }) {
@@ -22,7 +22,6 @@ export default function ProductivityColumn({ log }: { log: DailyLog }) {
 
 function UFRAModule({ log }: { log: DailyLog }) {
   const [hours, setHours] = useState<number>(log.studyHours);
-  const [, start] = useTransition();
   return (
     <div className="panel">
       <h2>UFRA · AGRONOMIA</h2>
@@ -37,10 +36,7 @@ function UFRAModule({ log }: { log: DailyLog }) {
           onChange={(e) => setHours(parseFloat(e.target.value) || 0)}
           style={{ maxWidth: 140 }}
         />
-        <button
-          className="btn"
-          onClick={() => start(() => { setStudyHours(log.date, hours); })}
-        >
+        <button className="btn" onClick={() => setStudyHours(log.date, hours)}>
           Salvar horas
         </button>
         <span className="muted tiny">horas hoje</span>
@@ -112,7 +108,6 @@ function ResumifyFunnel({ log }: { log: DailyLog }) {
 }
 
 function TaskList({ log, filter }: { log: DailyLog; filter: TaskItem['context'] }) {
-  const [pending, start] = useTransition();
   const [title, setTitle] = useState('');
   const items = log.tasks.filter((t) => t.context === filter);
   return (
@@ -125,8 +120,7 @@ function TaskList({ log, filter }: { log: DailyLog; filter: TaskItem['context'] 
               <input
                 type="checkbox"
                 checked={t.done}
-                disabled={pending}
-                onChange={() => start(() => { toggleTask(log.date, t.id); })}
+                onChange={() => toggleTask(log.date, t.id)}
               />
               <span className="ti">{t.title}</span>
               <span className={`tag ${t.context}`}>{t.context}</span>
@@ -143,11 +137,11 @@ function TaskList({ log, filter }: { log: DailyLog; filter: TaskItem['context'] 
         />
         <button
           className="btn"
-          disabled={!title.trim() || pending}
+          disabled={!title.trim()}
           onClick={() => {
             const t = title.trim();
             setTitle('');
-            start(() => { addTask(log.date, t, filter); });
+            addTask(log.date, t, filter);
           }}
         >
           + Adicionar
@@ -158,7 +152,6 @@ function TaskList({ log, filter }: { log: DailyLog; filter: TaskItem['context'] 
 }
 
 function CheckInBox({ log }: { log: DailyLog }) {
-  const [, start] = useTransition();
   const wc = log.workCheckIn;
   if (!wc) return null;
   return (
@@ -180,12 +173,12 @@ function CheckInBox({ log }: { log: DailyLog }) {
         </div>
         <div className="row">
           {!wc.checkedIn && (
-            <button className="btn primary" onClick={() => start(() => { checkInWork(log.date); })}>
+            <button className="btn primary" onClick={() => checkInWork(log.date)}>
               Check-in
             </button>
           )}
           {wc.checkedIn && !wc.shiftEnd && (
-            <button className="btn success" onClick={() => start(() => { checkOutWork(log.date); })}>
+            <button className="btn success" onClick={() => checkOutWork(log.date)}>
               Check-out
             </button>
           )}

@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, useTransition } from 'react';
-import { closeDailyLog } from '@/lib/actions';
+import { useState } from 'react';
+import { closeDailyLog } from '@/lib/clientStore';
 import type { DailyLog, GlobalConfig } from '@/lib/types';
 
 export default function DailyCashValidator({
@@ -17,7 +17,6 @@ export default function DailyCashValidator({
   const [justification, setJustification] = useState<string>(log.justification ?? '');
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
 
   const overCeiling = expense > ceiling;
   const tight = expense >= ceiling * 0.8 && !overCeiling;
@@ -36,29 +35,27 @@ export default function DailyCashValidator({
   function submit() {
     setError(null);
     setSuccess(null);
-    startTransition(async () => {
-      const res = await closeDailyLog(log.date, {
-        survivalExpense: expense,
-        dailyGain: gain,
-        justification: justification.trim() ? justification : undefined,
-      });
-      if (!res.ok) {
-        if (res.error === 'JUSTIFICATION_REQUIRED') {
-          setError('Justificativa obrigatória (≥10 caracteres) para fechar dia RED.');
-        } else if (res.error === 'ALREADY_CLOSED') {
-          setError('Esse dia já foi fechado.');
-        } else {
-          setError('Log não encontrado.');
-        }
-        return;
-      }
-      setSuccess(
-        `Dia fechado: ${res.status}` +
-          (res.bufferPenalty > 0
-            ? ` — penalidade aplicada: R$ ${res.bufferPenalty.toFixed(2)}`
-            : '')
-      );
+    const res = closeDailyLog(log.date, {
+      survivalExpense: expense,
+      dailyGain: gain,
+      justification: justification.trim() ? justification : undefined,
     });
+    if (!res.ok) {
+      if (res.error === 'JUSTIFICATION_REQUIRED') {
+        setError('Justificativa obrigatória (≥10 caracteres) para fechar dia RED.');
+      } else if (res.error === 'ALREADY_CLOSED') {
+        setError('Esse dia já foi fechado.');
+      } else {
+        setError('Log não encontrado.');
+      }
+      return;
+    }
+    setSuccess(
+      `Dia fechado: ${res.status}` +
+        (res.bufferPenalty > 0
+          ? ` — penalidade aplicada: R$ ${res.bufferPenalty.toFixed(2)}`
+          : '')
+    );
   }
 
   return (
@@ -131,8 +128,8 @@ export default function DailyCashValidator({
         )}
 
         {!log.closedAt && (
-          <button className="btn primary" onClick={submit} disabled={pending}>
-            {pending ? 'Fechando…' : 'Fechar o dia'}
+          <button className="btn primary" onClick={submit}>
+            Fechar o dia
           </button>
         )}
 

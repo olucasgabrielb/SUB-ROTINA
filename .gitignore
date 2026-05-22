@@ -6,3 +6,14 @@ out
 *.log
 data/store.json
 tsconfig.tsbuildinfo
+
+# Capacitor / Android build artifacts
+android/.gradle/
+android/local.properties
+android/app/build/
+android/build/
+android/captures/
+android/.idea/
+android/app/release/
+*.apk
+*.aab

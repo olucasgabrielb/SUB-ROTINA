@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, useTransition } from 'react';
-import { registerExternalIncome } from '@/lib/actions';
+import { useState } from 'react';
+import { registerExternalIncome } from '@/lib/clientStore';
 import type { EntradaTesouraria, GlobalConfig, IncomeSource, Installment } from '@/lib/types';
 
 export default function TreasuryRouterPanel({
@@ -22,26 +22,22 @@ export default function TreasuryRouterPanel({
   const [via99, setVia99] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
-  const [pending, start] = useTransition();
 
   function submit() {
     setError(null);
     setSuccess(null);
-    start(async () => {
-      const res = await registerExternalIncome({
-        source,
-        amount,
-        receivedAt: new Date(date + 'T12:00:00').toISOString(),
-        linkedPaymentId: paymentId || null,
-        passedThrough99Pay: via99,
-      });
-      if (!res.ok) {
-        setError(res.message);
-      } else {
-        setSuccess(`Entrada roteada (${res.entradaId}).`);
-        setPaymentId('');
-      }
+    const res = registerExternalIncome({
+      source,
+      amount,
+      receivedAt: new Date(date + 'T12:00:00').toISOString(),
+      linkedPaymentId: paymentId || null,
+      passedThrough99Pay: via99,
     });
+    if (!res.ok) setError(res.message);
+    else {
+      setSuccess(`Entrada roteada (${res.entradaId}).`);
+      setPaymentId('');
+    }
   }
 
   const pending_ = entradas.filter((e) => e.routingStatus === 'PENDING');
@@ -97,7 +93,7 @@ export default function TreasuryRouterPanel({
             <input type="checkbox" checked={via99} onChange={(e) => setVia99(e.target.checked)} />
             passou pela 99Pay
           </label>
-          <button className="btn primary" onClick={submit} disabled={pending}>
+          <button className="btn primary" onClick={submit}>
             Registrar entrada
           </button>
         </div>

@@ -1,8 +1,7 @@
 'use client';
 
-import { useTransition } from 'react';
 import type { GlobalConfig, PassivoMeta } from '@/lib/types';
-import { payInstallment } from '@/lib/actions';
+import { payInstallment } from '@/lib/clientStore';
 
 export default function DebtAttackProgress({
   passivos,
@@ -83,7 +82,6 @@ export default function DebtAttackProgress({
 }
 
 function InstallmentList({ installments }: { installments: NonNullable<PassivoMeta['installments']> }) {
-  const [pending, start] = useTransition();
   return (
     <ul className="clean">
       {installments.map((i) => (
@@ -95,11 +93,7 @@ function InstallmentList({ installments }: { installments: NonNullable<PassivoMe
           {i.paid ? (
             <span className="tag">✓ paga {i.paidAt ? `em ${i.paidAt.slice(0, 10)}` : ''}</span>
           ) : (
-            <button
-              className="btn primary"
-              disabled={pending}
-              onClick={() => start(() => { payInstallment(i.installmentId); })}
-            >
+            <button className="btn primary" onClick={() => payInstallment(i.installmentId)}>
               Marcar como paga
             </button>
           )}

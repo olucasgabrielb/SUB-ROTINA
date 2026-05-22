@@ -1,8 +1,7 @@
 'use client';
 
-import { useTransition } from 'react';
 import type { EntradaTesouraria, GlobalConfig } from '@/lib/types';
-import { complete99PayWeaning } from '@/lib/actions';
+import { complete99PayWeaning, isoWeekId } from '@/lib/clientStore';
 
 export default function Weaning99Tracker({
   entradas,
@@ -11,7 +10,6 @@ export default function Weaning99Tracker({
   entradas: EntradaTesouraria[];
   cfg: GlobalConfig;
 }) {
-  const [, start] = useTransition();
   const buckets = new Map<string, number>();
   for (const e of entradas) {
     const w = isoWeekId(e.expectedRoutingDate);
@@ -44,24 +42,10 @@ export default function Weaning99Tracker({
         Linha-alvo: zero. {active ? 'Protocolo ativo.' : 'Protocolo concluído ✓'}
       </div>
       {active && (
-        <button
-          className="btn"
-          style={{ marginTop: 8 }}
-          onClick={() => start(() => { complete99PayWeaning(); })}
-        >
+        <button className="btn" style={{ marginTop: 8 }} onClick={() => complete99PayWeaning()}>
           Marcar desmame como concluído
         </button>
       )}
     </div>
   );
-}
-
-function isoWeekId(dateISO: string): string {
-  const d = new Date(dateISO + 'T00:00:00Z');
-  const target = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
-  const dayNum = target.getUTCDay() || 7;
-  target.setUTCDate(target.getUTCDate() + 4 - dayNum);
-  const yearStart = new Date(Date.UTC(target.getUTCFullYear(), 0, 1));
-  const week = Math.ceil((((target.getTime() - yearStart.getTime()) / 86400000) + 1) / 7);
-  return `${target.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
 }
