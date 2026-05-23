@@ -15,7 +15,20 @@ npm install
 npm run dev    # http://localhost:3000
 ```
 
-## 2. Gerar o APK Android (o que você pediu)
+## 2. Gerar o APK Android pelo celular (sem PC)
+
+O GitHub Actions compila o APK pra você. Direto do celular:
+
+1. Abra o repositório no GitHub (`olucasgabrielb/sub-rotina`) pelo navegador do Android (ou no app GitHub).
+2. Toque em **Actions** → **Build Android APK** → **Run workflow** → escolha o branch e confirme.
+3. Aguarde uns 3 minutos. Quando o workflow terminar:
+   - Vá em **Releases** (na página inicial do repositório) → tag `latest-apk` → baixe `sub-rotina-debug.apk`.
+   - Ou: dentro do próprio workflow concluído, role até **Artifacts** → baixe `sub-rotina-apk` (vem zipado).
+4. Abra o `.apk` no Android. Aceite "instalar de fontes desconhecidas". Pronto, ícone na tela inicial.
+
+A cada push novo no branch, o APK é regerado automaticamente e a release `latest-apk` atualizada.
+
+## 3. Gerar o APK Android no seu PC (alternativa)
 
 **Pré-requisitos no seu PC:**
 - Node 20+ ✅ (já tem)
