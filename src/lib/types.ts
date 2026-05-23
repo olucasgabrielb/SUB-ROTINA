@@ -14,6 +14,7 @@ export interface GlobalConfig {
     reason: string;
   }>;
   activeProtocols: string[];
+  startingCashBalance: number;
 }
 
 export interface TaskItem {
@@ -112,4 +113,82 @@ export interface WeeklyBuffer {
   daysGreen: number;
   daysYellow: number;
   daysRed: number;
+}
+
+// ============ Calendário & Fluxo (novo) =============
+
+export type EventKind =
+  | 'EVENT'
+  | 'TASK'
+  | 'INCOME'
+  | 'EXPENSE'
+  | 'PLANNING'
+  | 'INVESTMENT'
+  | 'GOAL';
+
+export interface Reminder {
+  minutesBefore: number;
+}
+
+export type RecurrenceFreq = 'NONE' | 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY';
+
+export interface Recurrence {
+  freq: RecurrenceFreq;
+  interval: number;
+  byWeekday?: number[];
+  until?: string;
+  count?: number;
+}
+
+export interface Calendar {
+  id: string;
+  name: string;
+  color: string;
+  kind: 'GENERAL' | 'FINANCE';
+  visible: boolean;
+  createdAt: Timestamp;
+}
+
+export interface CalendarEvent {
+  id: string;
+  calendarId: string;
+  title: string;
+  kind: EventKind;
+  startsAt: Timestamp;
+  endsAt: Timestamp | null;
+  allDay: boolean;
+  location: string | null;
+  notes: string | null;
+  amount: number | null;
+  recurrence: Recurrence;
+  reminders: Reminder[];
+  done: boolean;
+  doneAt: Timestamp | null;
+  createdAt: Timestamp;
+  updatedAt: Timestamp;
+}
+
+export interface EventOccurrence {
+  event: CalendarEvent;
+  startsAt: Timestamp;
+  endsAt: Timestamp | null;
+  occurrenceId: string;
+}
+
+export interface CashFlowDay {
+  date: string;
+  inflow: number;
+  outflow: number;
+  net: number;
+  balanceAfter: number;
+  events: EventOccurrence[];
+}
+
+export interface Insight {
+  id: string;
+  severity: 'INFO' | 'WARNING' | 'CRITICAL';
+  title: string;
+  body: string;
+  date?: string;
+  amount?: number;
 }

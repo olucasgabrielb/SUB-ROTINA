@@ -1,10 +1,18 @@
 import type {
+  Calendar,
+  CalendarEvent,
+  CashFlowDay,
   DailyLog,
   DailyStatus,
   EntradaTesouraria,
+  EventKind,
+  EventOccurrence,
   GlobalConfig,
   IncomeSource,
+  Insight,
   PassivoMeta,
+  Recurrence,
+  Reminder,
   TaskItem,
   WeeklyBuffer,
 } from './types';
@@ -15,6 +23,8 @@ export interface UserScope {
   passivos_e_metas: Record<string, PassivoMeta>;
   roteador_tesouraria: Record<string, EntradaTesouraria>;
   weekly_buffers: Record<string, WeeklyBuffer>;
+  calendars: Record<string, Calendar>;
+  events: Record<string, CalendarEvent>;
 }
 
 const STORAGE_KEY = 'sub-rotina:v1';
@@ -50,9 +60,92 @@ export function weekBounds(weekId: string): { start: string; end: string } {
   return { start, end };
 }
 
+export const DEFAULT_CALENDARS: Calendar[] = [
+  { id: 'cal-trabalho',  name: 'Trabalho',  color: '#2563eb', kind: 'GENERAL', visible: true, createdAt: '' },
+  { id: 'cal-faculdade', name: 'Faculdade', color: '#8b5cf6', kind: 'GENERAL', visible: true, createdAt: '' },
+  { id: 'cal-familia',   name: 'Família',   color: '#ec4899', kind: 'GENERAL', visible: true, createdAt: '' },
+  { id: 'cal-saude',     name: 'Saúde',     color: '#10b981', kind: 'GENERAL', visible: true, createdAt: '' },
+  { id: 'cal-financas',  name: 'Finanças',  color: '#f59e0b', kind: 'FINANCE', visible: true, createdAt: '' },
+  { id: 'cal-pessoal',   name: 'Pessoal',   color: '#6b7280', kind: 'GENERAL', visible: true, createdAt: '' },
+];
+
 function seedUser(): UserScope {
   const t = nowISO();
   const today = todayId();
+  const calendars: Record<string, Calendar> = {};
+  for (const c of DEFAULT_CALENDARS) calendars[c.id] = { ...c, createdAt: t };
+
+  const events: Record<string, CalendarEvent> = {};
+  const at = (d: string, h: number, m = 0) => {
+    const x = new Date(d + 'T00:00:00');
+    x.setHours(h, m, 0, 0);
+    return x.toISOString();
+  };
+  const mkEvent = (e: Partial<CalendarEvent> & { id: string; title: string; calendarId: string; kind: EventKind; startsAt: string }) => {
+    events[e.id] = {
+      id: e.id,
+      calendarId: e.calendarId,
+      title: e.title,
+      kind: e.kind,
+      startsAt: e.startsAt,
+      endsAt: e.endsAt ?? null,
+      allDay: e.allDay ?? false,
+      location: e.location ?? null,
+      notes: e.notes ?? null,
+      amount: e.amount ?? null,
+      recurrence: e.recurrence ?? { freq: 'NONE', interval: 1 },
+      reminders: e.reminders ?? [{ minutesBefore: 30 }],
+      done: false,
+      doneAt: null,
+      createdAt: t,
+      updatedAt: t,
+    };
+  };
+
+  // Eventos sementes (algumas ocorrências hoje + recorrências financeiras)
+  mkEvent({
+    id: 'ev-seed-1', calendarId: 'cal-trabalho', title: 'Reunião de Equipe',
+    kind: 'EVENT', startsAt: at(today, 9), endsAt: at(today, 10),
+    location: 'Online',
+  });
+  mkEvent({
+    id: 'ev-seed-2', calendarId: 'cal-financas', title: 'Cliente XP',
+    kind: 'INCOME', startsAt: at(today, 11, 30), amount: 500,
+  });
+  mkEvent({
+    id: 'ev-seed-3', calendarId: 'cal-pessoal', title: 'Almoço',
+    kind: 'EVENT', startsAt: at(today, 13), endsAt: at(today, 14),
+  });
+  mkEvent({
+    id: 'ev-seed-4', calendarId: 'cal-financas', title: 'Conta de Energia',
+    kind: 'EXPENSE', startsAt: at(today, 15), amount: 240,
+  });
+  mkEvent({
+    id: 'ev-seed-5', calendarId: 'cal-saude', title: 'Academia',
+    kind: 'EVENT', startsAt: at(today, 18),
+    recurrence: { freq: 'WEEKLY', interval: 1, byWeekday: [1, 3, 5] },
+  });
+  mkEvent({
+    id: 'ev-seed-rent', calendarId: 'cal-financas', title: 'Aluguel',
+    kind: 'EXPENSE', startsAt: at(today.slice(0, 8) + '05', 10), amount: 1500, allDay: true,
+    recurrence: { freq: 'MONTHLY', interval: 1 },
+  });
+  mkEvent({
+    id: 'ev-seed-internet', calendarId: 'cal-financas', title: 'Internet (Provedor Fibra)',
+    kind: 'EXPENSE', startsAt: at(today.slice(0, 8) + '15', 10), amount: 120, allDay: true,
+    recurrence: { freq: 'MONTHLY', interval: 1 },
+  });
+  mkEvent({
+    id: 'ev-seed-salary', calendarId: 'cal-financas', title: 'Salário',
+    kind: 'INCOME', startsAt: at(today.slice(0, 8) + '30', 10), amount: 3500, allDay: true,
+    recurrence: { freq: 'MONTHLY', interval: 1 },
+  });
+  mkEvent({
+    id: 'ev-seed-review', calendarId: 'cal-financas', title: 'Revisar orçamento do mês',
+    kind: 'PLANNING', startsAt: at(today.slice(0, 8) + '20', 19), allDay: true,
+    recurrence: { freq: 'MONTHLY', interval: 1 },
+  });
+
   return {
     config: {
       global: {
@@ -61,6 +154,7 @@ function seedUser(): UserScope {
         modeChangedAt: null,
         modeChangeHistory: [],
         activeProtocols: ['99pay_weaning', 'nubank_attack'],
+        startingCashBalance: 1250,
       },
     },
     daily_logs: {
@@ -125,7 +219,21 @@ function seedUser(): UserScope {
     },
     roteador_tesouraria: {},
     weekly_buffers: {},
+    calendars,
+    events,
   };
+}
+
+function ensureBackfill(s: UserScope) {
+  if (!s.calendars || Object.keys(s.calendars).length === 0) {
+    const t = nowISO();
+    s.calendars = {};
+    for (const c of DEFAULT_CALENDARS) s.calendars[c.id] = { ...c, createdAt: t };
+  }
+  if (!s.events) s.events = {};
+  if (typeof s.config.global.startingCashBalance !== 'number') {
+    s.config.global.startingCashBalance = 1250;
+  }
 }
 
 function isBrowser() {
@@ -146,7 +254,9 @@ export function read(): UserScope {
     return fresh;
   }
   try {
-    return JSON.parse(raw) as UserScope;
+    const s = JSON.parse(raw) as UserScope;
+    ensureBackfill(s);
+    return s;
   } catch {
     const fresh = seedUser();
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
@@ -470,4 +580,410 @@ export function complete99PayWeaning(): void {
       (p) => p !== '99pay_weaning'
     );
   });
+}
+
+// ============ Calendário & Eventos ============
+
+export function listCalendars(): Calendar[] {
+  return Object.values(read().calendars).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export function toggleCalendarVisible(id: string): void {
+  write((s) => {
+    const c = s.calendars[id];
+    if (c) c.visible = !c.visible;
+  });
+}
+
+export function setStartingBalance(value: number): void {
+  write((s) => {
+    s.config.global.startingCashBalance = value;
+  });
+}
+
+export function createEvent(input: Partial<CalendarEvent> & { title: string; startsAt: string; calendarId: string; kind: EventKind }): string {
+  const id = 'ev-' + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
+  write((s) => {
+    s.events[id] = {
+      id,
+      calendarId: input.calendarId,
+      title: input.title,
+      kind: input.kind,
+      startsAt: input.startsAt,
+      endsAt: input.endsAt ?? null,
+      allDay: input.allDay ?? false,
+      location: input.location ?? null,
+      notes: input.notes ?? null,
+      amount: input.amount ?? null,
+      recurrence: input.recurrence ?? { freq: 'NONE', interval: 1 },
+      reminders: input.reminders ?? [{ minutesBefore: 30 }],
+      done: false,
+      doneAt: null,
+      createdAt: nowISO(),
+      updatedAt: nowISO(),
+    };
+  });
+  return id;
+}
+
+export function deleteEvent(id: string): void {
+  write((s) => {
+    delete s.events[id];
+  });
+}
+
+export function toggleEventDone(eventId: string, occurrenceISO: string): void {
+  write((s) => {
+    const e = s.events[eventId];
+    if (!e) return;
+    if (e.recurrence.freq === 'NONE') {
+      e.done = !e.done;
+      e.doneAt = e.done ? nowISO() : null;
+    } else {
+      const key = `__done__${occurrenceISO.slice(0, 10)}`;
+      (e as any)[key] = !((e as any)[key] ?? false);
+    }
+    e.updatedAt = nowISO();
+  });
+}
+
+function addMonths(d: Date, n: number): Date {
+  const r = new Date(d);
+  const day = r.getDate();
+  r.setMonth(r.getMonth() + n);
+  if (r.getDate() < day) r.setDate(0);
+  return r;
+}
+
+export function expandEvents(fromISO: string, toISO: string): EventOccurrence[] {
+  const s = read();
+  const from = new Date(fromISO);
+  const to = new Date(toISO);
+  const out: EventOccurrence[] = [];
+
+  for (const e of Object.values(s.events)) {
+    const cal = s.calendars[e.calendarId];
+    if (!cal || !cal.visible) continue;
+
+    const start = new Date(e.startsAt);
+    const dur = e.endsAt ? new Date(e.endsAt).getTime() - start.getTime() : 0;
+    const rec = e.recurrence ?? { freq: 'NONE', interval: 1 };
+
+    if (rec.freq === 'NONE') {
+      if (start >= from && start <= to) {
+        out.push({
+          event: e,
+          startsAt: e.startsAt,
+          endsAt: e.endsAt,
+          occurrenceId: e.id + '@' + start.toISOString(),
+        });
+      }
+      continue;
+    }
+
+    const until = rec.until ? new Date(rec.until) : null;
+    let cursor = new Date(start);
+    let safety = 5000;
+    let count = 0;
+
+    while (cursor <= to && safety-- > 0) {
+      if (rec.count && count >= rec.count) break;
+      if (until && cursor > until) break;
+
+      let include = true;
+      if (rec.freq === 'WEEKLY' && rec.byWeekday && rec.byWeekday.length > 0) {
+        include = rec.byWeekday.includes(cursor.getDay());
+      }
+
+      if (include && cursor >= from && cursor <= to) {
+        const endsAt = dur > 0 ? new Date(cursor.getTime() + dur).toISOString() : null;
+        out.push({
+          event: e,
+          startsAt: cursor.toISOString(),
+          endsAt,
+          occurrenceId: e.id + '@' + cursor.toISOString(),
+        });
+        count++;
+      }
+
+      switch (rec.freq) {
+        case 'DAILY':
+          cursor = new Date(cursor.getTime() + 86400000 * (rec.interval || 1));
+          break;
+        case 'WEEKLY':
+          if (rec.byWeekday && rec.byWeekday.length > 0) {
+            cursor = new Date(cursor.getTime() + 86400000);
+          } else {
+            cursor = new Date(cursor.getTime() + 86400000 * 7 * (rec.interval || 1));
+          }
+          break;
+        case 'MONTHLY':
+          cursor = addMonths(cursor, rec.interval || 1);
+          break;
+        case 'YEARLY':
+          cursor = new Date(cursor);
+          cursor.setFullYear(cursor.getFullYear() + (rec.interval || 1));
+          break;
+      }
+    }
+  }
+
+  return out.sort((a, b) => (a.startsAt < b.startsAt ? -1 : 1));
+}
+
+export function occurrenceIsDone(occ: EventOccurrence): boolean {
+  if (occ.event.recurrence.freq === 'NONE') return occ.event.done;
+  const key = `__done__${occ.startsAt.slice(0, 10)}`;
+  return !!((occ.event as any)[key]);
+}
+
+export function projectCashFlow(fromISO: string, toISO: string): CashFlowDay[] {
+  const s = read();
+  const occs = expandEvents(fromISO, toISO).filter(
+    (o) => o.event.kind === 'INCOME' || o.event.kind === 'EXPENSE'
+  );
+  const byDay = new Map<string, EventOccurrence[]>();
+  for (const o of occs) {
+    const d = o.startsAt.slice(0, 10);
+    if (!byDay.has(d)) byDay.set(d, []);
+    byDay.get(d)!.push(o);
+  }
+
+  const days: CashFlowDay[] = [];
+  const from = new Date(fromISO.slice(0, 10));
+  const to = new Date(toISO.slice(0, 10));
+  let bal = s.config.global.startingCashBalance;
+
+  for (let d = new Date(from); d <= to; d = new Date(d.getTime() + 86400000)) {
+    const iso = d.toISOString().slice(0, 10);
+    const dayEvents = byDay.get(iso) ?? [];
+    let inflow = 0,
+      outflow = 0;
+    for (const o of dayEvents) {
+      const amt = o.event.amount ?? 0;
+      if (o.event.kind === 'INCOME') inflow += amt;
+      if (o.event.kind === 'EXPENSE') outflow += amt;
+    }
+    const net = inflow - outflow;
+    bal += net;
+    days.push({
+      date: iso,
+      inflow,
+      outflow,
+      net,
+      balanceAfter: bal,
+      events: dayEvents,
+    });
+  }
+  return days;
+}
+
+export function computeInsights(): Insight[] {
+  const now = new Date();
+  const horizon = new Date(now.getTime() + 30 * 86400000);
+  const flow = projectCashFlow(now.toISOString().slice(0, 10), horizon.toISOString().slice(0, 10));
+  const out: Insight[] = [];
+
+  const firstNeg = flow.find((d) => d.balanceAfter < 0);
+  if (firstNeg) {
+    out.push({
+      id: 'risk-neg',
+      severity: 'CRITICAL',
+      title: 'Risco de caixa negativo',
+      body: `Projeção indica saldo negativo no dia ${firstNeg.date.slice(8, 10)} (R$ ${firstNeg.balanceAfter.toFixed(2)}) devido ao acúmulo de contas a pagar.`,
+      date: firstNeg.date,
+      amount: firstNeg.balanceAfter,
+    });
+  }
+
+  const weeks: { idx: number; inflow: number; outflow: number; start: string }[] = [];
+  for (let w = 0; w < 4; w++) {
+    const days = flow.slice(w * 7, w * 7 + 7);
+    if (days.length === 0) continue;
+    weeks.push({
+      idx: w + 1,
+      inflow: days.reduce((a, d) => a + d.inflow, 0),
+      outflow: days.reduce((a, d) => a + d.outflow, 0),
+      start: days[0].date,
+    });
+  }
+  if (weeks.length > 0) {
+    const max = weeks.reduce((m, w) => (w.outflow > m.outflow ? w : m));
+    const totalOut = weeks.reduce((a, w) => a + w.outflow, 0);
+    if (totalOut > 0 && max.outflow / totalOut > 0.4) {
+      const pct = Math.round((max.outflow / totalOut) * 100);
+      out.push({
+        id: 'spike-' + max.idx,
+        severity: 'WARNING',
+        title: 'Pico de despesas previsto',
+        body: `A semana ${max.idx} concentra ${pct}% das despesas do horizonte de 30 dias. Recomendamos reservar caixa antecipadamente.`,
+      });
+    }
+  }
+
+  const next7 = flow.slice(0, 7);
+  const inflow7 = next7.reduce((a, d) => a + d.inflow, 0);
+  const outflow7 = next7.reduce((a, d) => a + d.outflow, 0);
+  if (inflow7 > outflow7 && inflow7 - outflow7 > 200) {
+    out.push({
+      id: 'surplus-7',
+      severity: 'INFO',
+      title: 'Folga prevista nos próximos 7 dias',
+      body: `Você terá R$ ${(inflow7 - outflow7).toFixed(2)} de folga. Boa janela para investimento ou ataque adicional ao passivo.`,
+      amount: inflow7 - outflow7,
+    });
+  }
+
+  return out;
+}
+
+// ============ Parser de linguagem natural ============
+
+export interface ParsedEvent {
+  title: string;
+  startsAt: string;
+  endsAt: string | null;
+  allDay: boolean;
+  kind: EventKind;
+  amount: number | null;
+  recurrence: Recurrence;
+}
+
+const WEEKDAYS: Record<string, number> = {
+  domingo: 0, dom: 0,
+  segunda: 1, seg: 1, 'segunda-feira': 1,
+  terça: 2, ter: 2, 'terça-feira': 2, terca: 2,
+  quarta: 3, qua: 3, 'quarta-feira': 3,
+  quinta: 4, qui: 4, 'quinta-feira': 4,
+  sexta: 5, sex: 5, 'sexta-feira': 5,
+  sábado: 6, sab: 6, sabado: 6,
+};
+
+const MONTHS = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+
+function pad(n: number) { return String(n).padStart(2, '0'); }
+
+export function parseNaturalLanguage(input: string, base = new Date()): ParsedEvent | null {
+  if (!input.trim()) return null;
+  let text = input.trim().toLowerCase();
+  const now = new Date(base);
+  let date = new Date(now);
+  let hour = 9;
+  let minute = 0;
+  let allDay = true;
+  let kind: EventKind = 'EVENT';
+  let amount: number | null = null;
+  let recurrence: Recurrence = { freq: 'NONE', interval: 1 };
+
+  const amountMatch = text.match(/r\$\s*(-?\d+(?:[\.,]\d{1,2})?)/);
+  if (amountMatch) {
+    amount = parseFloat(amountMatch[1].replace(',', '.'));
+    text = text.replace(amountMatch[0], '').trim();
+  } else {
+    const minusMatch = text.match(/-\s*(\d+(?:[\.,]\d{1,2})?)/);
+    const plusMatch = text.match(/\+\s*(\d+(?:[\.,]\d{1,2})?)/);
+    if (plusMatch) {
+      amount = parseFloat(plusMatch[1].replace(',', '.'));
+      kind = 'INCOME';
+      text = text.replace(plusMatch[0], '').trim();
+    } else if (minusMatch) {
+      amount = parseFloat(minusMatch[1].replace(',', '.'));
+      kind = 'EXPENSE';
+      text = text.replace(minusMatch[0], '').trim();
+    }
+  }
+  if (amount !== null && kind === 'EVENT') {
+    kind = /receb|salário|entr|pix\s+recebido/.test(text) ? 'INCOME' : 'EXPENSE';
+  }
+
+  // Ordem importa: específicos antes de genéricos.
+  const monthlyMatch = text.match(/todo\s+dia\s+(\d{1,2})/);
+  if (monthlyMatch) {
+    recurrence = { freq: 'MONTHLY', interval: 1 };
+    date.setDate(Number(monthlyMatch[1]));
+    text = text.replace(monthlyMatch[0], '').trim();
+  }
+  if (recurrence.freq === 'NONE' && /\btodo\s+dia\b/.test(text)) {
+    recurrence = { freq: 'DAILY', interval: 1 };
+    text = text.replace(/\btodo\s+dia\b/g, '').trim();
+  }
+  if (/toda\s+semana|semanal/.test(text)) {
+    recurrence = { freq: 'WEEKLY', interval: 1 };
+    text = text.replace(/toda\s+semana|semanal/g, '').trim();
+  }
+  if (/todo\s+m[eê]s|mensal/.test(text)) {
+    if (recurrence.freq === 'NONE') recurrence = { freq: 'MONTHLY', interval: 1 };
+    text = text.replace(/todo\s+m[eê]s|mensal/g, '').trim();
+  }
+
+  // Em pt-BR muitas palavras-chave têm acentos (ã, ê, ç), e \b em JS não casa
+  // com fronteiras unicode — usamos lookaround manual em \W ou começo/fim de string.
+  const wb = (w: string) => new RegExp(`(?:^|\\W)${w}(?=$|\\W)`, 'iu');
+  if (wb('hoje').test(text)) {
+    text = text.replace(wb('hoje'), ' ').trim();
+  } else if (wb('amanhã').test(text) || wb('amanha').test(text)) {
+    date.setDate(date.getDate() + 1);
+    text = text.replace(wb('amanhã'), ' ').replace(wb('amanha'), ' ').trim();
+  } else if (/depois\s+de\s+amanh[ãa]/.test(text)) {
+    date.setDate(date.getDate() + 2);
+    text = text.replace(/depois\s+de\s+amanh[ãa]/, ' ').trim();
+  } else {
+    for (const key of Object.keys(WEEKDAYS)) {
+      const re = new RegExp(`\\b${key}\\b`);
+      if (re.test(text)) {
+        const target = WEEKDAYS[key];
+        const cur = date.getDay();
+        let delta = (target - cur + 7) % 7;
+        if (delta === 0) delta = 7;
+        date.setDate(date.getDate() + delta);
+        text = text.replace(re, '').trim();
+        break;
+      }
+    }
+    const dmMatch = text.match(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/);
+    if (dmMatch) {
+      const d = Number(dmMatch[1]);
+      const m = Number(dmMatch[2]) - 1;
+      const y = dmMatch[3] ? Number(dmMatch[3].length === 2 ? '20' + dmMatch[3] : dmMatch[3]) : date.getFullYear();
+      date = new Date(y, m, d);
+      text = text.replace(dmMatch[0], '').trim();
+    } else {
+      const dmMonthMatch = text.match(/\b(\d{1,2})\s+de\s+(jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)\b/);
+      if (dmMonthMatch) {
+        const d = Number(dmMonthMatch[1]);
+        const m = MONTHS.indexOf(dmMonthMatch[2]);
+        date = new Date(date.getFullYear(), m, d);
+        text = text.replace(dmMonthMatch[0], '').trim();
+      }
+    }
+  }
+
+  const hhmm = text.match(/\b(?:às|as)?\s*(\d{1,2})(?:[:h](\d{2}))?\s*(?:h|hs|horas)?\b/);
+  if (hhmm) {
+    const h = Number(hhmm[1]);
+    const m = hhmm[2] ? Number(hhmm[2]) : 0;
+    if (h >= 0 && h <= 23 && m >= 0 && m <= 59) {
+      hour = h;
+      minute = m;
+      allDay = false;
+      text = text.replace(hhmm[0], '').trim();
+    }
+  }
+
+  const title = text
+    .replace(/(?:^|\W)(?:em|de|para|no|na|às|as|dia)(?=$|\W)/giu, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/^[\s,.;:-]+|[\s,.;:-]+$/g, '')
+    .trim() || 'Sem título';
+
+  date.setHours(hour, minute, 0, 0);
+  return {
+    title: title.charAt(0).toUpperCase() + title.slice(1),
+    startsAt: date.toISOString(),
+    endsAt: null,
+    allDay,
+    kind,
+    amount,
+    recurrence,
+  };
 }

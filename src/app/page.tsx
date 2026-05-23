@@ -1,123 +1,97 @@
 'use client';
 
+import { useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useStore } from '@/lib/useStore';
-import { isoWeekId, todayId } from '@/lib/clientStore';
-import ModeIndicator from '@/components/ModeIndicator';
-import ProductivityColumn from '@/components/ProductivityColumn';
-import DailyCashValidator from '@/components/DailyCashValidator';
-import Weaning99Tracker from '@/components/Weaning99Tracker';
-import DebtAttackProgress from '@/components/DebtAttackProgress';
-import TreasuryRouterPanel from '@/components/TreasuryRouterPanel';
-import WeeklyBufferCard from '@/components/WeeklyBufferCard';
-import GraduationCard from '@/components/GraduationCard';
-import type { PassivoMeta } from '@/lib/types';
+import {
+  computeInsights,
+  expandEvents,
+  projectCashFlow,
+  todayId,
+} from '@/lib/clientStore';
+import AppBar from '@/components/AppBar';
+import EventComposer from '@/components/EventComposer';
+import { EventRow } from '@/components/EventRow';
 
-export default function Dashboard() {
+export default function Home() {
   const user = useStore();
+  const [composer, setComposer] = useState(false);
+
+  const today = todayId();
+  const startOfDay = today + 'T00:00:00';
+  const endOfDay = today + 'T23:59:59';
+  const occs = useMemo(() => (user ? expandEvents(startOfDay, endOfDay) : []), [user, startOfDay, endOfDay]);
+  const flow = useMemo(() => (user ? projectCashFlow(today, today) : []), [user, today]);
+  const horizonFlow = useMemo(
+    () => (user ? projectCashFlow(today, new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10)) : []),
+    [user, today]
+  );
+  const insights = useMemo(() => (user ? computeInsights() : []), [user]);
 
   if (!user) {
     return (
-      <div className="shell">
-        <div className="muted tiny">Carregando estado local…</div>
-      </div>
+      <>
+        <AppBar />
+        <div className="muted-2 tiny">Carregando estado local…</div>
+      </>
     );
   }
 
-  const today = todayId();
-  const log = user.daily_logs[today];
-  const cfg = user.config.global;
-  const passivos = Object.values(user.passivos_e_metas);
-  const entradas = Object.values(user.roteador_tesouraria).sort(
-    (a, b) => (a.receivedAt < b.receivedAt ? 1 : -1)
-  );
-  const buffer = user.weekly_buffers[isoWeekId(today)] ?? null;
-
-  const monthly = monthlyRoutedAvg(entradas);
-  const primaryDebt = passivos.find((p) => p.isPrimaryDebtTarget);
-  const installments = primaryDebt?.installments ?? [];
+  const todayFlow = flow[0] ?? { inflow: 0, outflow: 0, balanceAfter: user.config.global.startingCashBalance };
+  const balance = user.config.global.startingCashBalance;
+  const firstNeg = horizonFlow.find((d) => d.balanceAfter < 0);
 
   return (
-    <div className="shell">
-      <header className="spread" style={{ marginBottom: 12 }}>
-        <div>
-          <div className="tiny muted" style={{ letterSpacing: '0.1em' }}>
-            SISTEMA SUB-ROTINA
+    <>
+      <AppBar />
+
+      <div className="kpi-tiles">
+        <Link href="/insights" className="tile" style={{ textDecoration: 'none', color: 'inherit' }}>
+          <div className="label">Saldo disponível</div>
+          <div className="value">R$ {balance.toFixed(2)}</div>
+        </Link>
+        <Link href="/fluxo" className="tile" style={{ textDecoration: 'none', color: 'inherit' }}>
+          <div className="label">Saídas previstas hoje</div>
+          <div className="value red">R$ {todayFlow.outflow.toFixed(2)}</div>
+        </Link>
+      </div>
+
+      {insights.length > 0 && (
+        <Link href="/insights" className="card tinted" style={{ display: 'block', textDecoration: 'none', color: 'inherit' }}>
+          <div className="row" style={{ gap: 8 }}>
+            <span style={{ fontSize: 22 }}>◆</span>
+            <div>
+              <div style={{ fontWeight: 700 }}>Insights da IA</div>
+              <div className="tiny muted">{insights[0].body}</div>
+            </div>
           </div>
-          <h1 style={{ margin: 0, fontSize: 22 }}>
-            Máquina de estados · {today}
-          </h1>
-        </div>
-        <div className="tiny muted">
-          isRecoveryMode = <strong>{String(cfg.isRecoveryMode)}</strong> · buffer-id {isoWeekId(today)}
-        </div>
-      </header>
+        </Link>
+      )}
 
-      <ModeIndicator cfg={cfg} />
+      <div className="section-title">Agenda & Fluxo — hoje</div>
+      <DayTimeline occurrences={occs} />
 
-      <div className="grid-2">
-        <div>
-          {log && <DailyCashValidator log={log} cfg={cfg} />}
-          <DebtAttackProgress passivos={passivos} cfg={cfg} monthlyRoutedAvg={monthly} />
-          <Weaning99Tracker entradas={entradas} cfg={cfg} />
-          <NepalLockedCard
-            visible={cfg.isRecoveryMode}
-            goal={passivos.find((p) => p.type === 'GOAL')}
-          />
+      {firstNeg && (
+        <div className="alert" style={{ marginTop: 12 }}>
+          <strong>⚠ Caixa negativo projetado:</strong> seu saldo fica em R$ {firstNeg.balanceAfter.toFixed(2)} no dia {firstNeg.date.slice(8, 10)}/{firstNeg.date.slice(5, 7)}.
         </div>
+      )}
 
-        <div>
-          {log && <ProductivityColumn log={log} />}
-          <TreasuryRouterPanel
-            entradas={entradas}
-            installments={installments}
-            cfg={cfg}
-            todayISO={today}
-          />
-          <WeeklyBufferCard buffer={buffer} />
-          <GraduationCard />
-        </div>
-      </div>
-
-      <footer style={{ marginTop: 20 }} className="tiny muted">
-        100% offline · estado em <code>localStorage</code> (chave <code>sub-rotina:v1</code>) · empacotável como APK via Capacitor.
-      </footer>
-    </div>
+      <button className="fab" onClick={() => setComposer(true)} aria-label="Novo">+</button>
+      <EventComposer open={composer} onClose={() => setComposer(false)} defaultDate={today} />
+    </>
   );
 }
 
-function NepalLockedCard({ visible, goal }: { visible: boolean; goal: PassivoMeta | undefined }) {
-  if (!goal) return null;
-  return (
-    <div className={`panel ${visible ? 'lock' : ''}`}>
-      <h2>META · {goal.label.toUpperCase()}</h2>
-      <h3>
-        R$ {goal.currentBalance.toFixed(2)} / R$ {goal.targetAmount.toFixed(2)}{' '}
-        {visible && <span className="lock-badge">🔒 desbloqueia ao concluir a RJP</span>}
-      </h3>
-      <div className="bar">
-        <span
-          style={{
-            width: `${Math.min(100, (goal.currentBalance / Math.max(goal.targetAmount, 1)) * 100)}%`,
-            background: 'var(--accent)',
-          }}
-        />
-      </div>
-      <p className="tiny muted" style={{ marginTop: 8 }}>
-        O sonho é o combustível da disciplina. Ele <em>existe</em> no banco, mas fica acorrentado enquanto o passivo respira.
-      </p>
-    </div>
-  );
-}
-
-function monthlyRoutedAvg(entradas: Array<{ routedAmount: number | null; routedAt: string | null }>) {
-  const byMonth = new Map<string, number>();
-  for (const e of entradas) {
-    if (e.routedAt && e.routedAmount) {
-      const key = e.routedAt.slice(0, 7);
-      byMonth.set(key, (byMonth.get(key) ?? 0) + e.routedAmount);
-    }
+function DayTimeline({ occurrences }: { occurrences: ReturnType<typeof expandEvents> }) {
+  if (occurrences.length === 0) {
+    return <div className="muted-2 tiny" style={{ padding: 12 }}>Sem compromissos hoje. Toque em + para criar.</div>;
   }
-  if (byMonth.size === 0) return 0;
-  const total = Array.from(byMonth.values()).reduce((a, b) => a + b, 0);
-  return total / byMonth.size;
+  return (
+    <div>
+      {occurrences.map((o) => (
+        <EventRow key={o.occurrenceId} occ={o} />
+      ))}
+    </div>
+  );
 }
